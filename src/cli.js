@@ -96,7 +96,9 @@ function decodeEntities(s) {
   return String(s ?? '').replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
     if (e[0] === '#') {
       const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-      return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+      // 控制字元（例如 &#27; = ESC）不解碼，避免變成終端機控制序列
+      const control = (code >= 0 && code <= 0x1f && code !== 9 && code !== 10) || (code >= 0x7f && code <= 0x9f);
+      return Number.isFinite(code) && code <= 0x10ffff && !control ? String.fromCodePoint(code) : m;
     }
     return NAMED_ENTITIES[e.toLowerCase()] ?? m;
   });
@@ -733,8 +735,11 @@ export async function main(argv, deps) {
     for (const k of secrets) r = r.split(k).join(maskKey(k));
     return r;
   };
-  const out = (s = '') => { deps.stdout.write(redact(s) + '\n'); };
-  const err = (s = '') => { deps.stderr.write(redact(s) + '\n'); };
+  // API 內容可能來自第三方（推文、網頁、字幕）：印到終端機前移除控制字元（保留換行與 tab），
+  // 避免 ESC 序列改寫剪貼簿、標題或蓋掉畫面
+  const clean = (s) => redact(s).replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '');
+  const out = (s = '') => { deps.stdout.write(clean(s) + '\n'); };
+  const err = (s = '') => { deps.stderr.write(clean(s) + '\n'); };
 
   try {
     const first = argv[0];
@@ -783,7 +788,9 @@ export async function main(argv, deps) {
     }
 
     const now = deps.now || Date.now;
-    const ctx = { values, positionals, deps, out, err, now, printJson: (d) => out(JSON.stringify(d, null, 2)) };
+    // JSON.stringify 會跳脫 \x00-\x1f，但不會跳脫 DEL 與 C1（\x7f-\x9f）：補上 \u 跳脫，資料不會遺失
+    const toJson = (d) => JSON.stringify(d, null, 2).replace(/[\x7f-\x9f]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+    const ctx = { values, positionals, deps, out, err, now, printJson: (d) => out(toJson(d)) };
     if (spec.needsKey !== false) {
       if (values['api-key'] !== undefined && !values['api-key'].trim()) {
         throw new UsageError('--api-key 是空的。為了避免改用其他帳戶的金鑰，這次不會送出請求。');

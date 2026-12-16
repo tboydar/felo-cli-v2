@@ -365,3 +365,38 @@ test('bin：stdout 管線提早關閉（EPIPE）時安靜結束、exit 0', async
   assert.doesNotMatch(err, /EPIPE|Unhandled/);
   assert.equal(code, 0);
 });
+
+// ===== 終端機控制字元（自動資安審查）=====
+
+const CONTROL = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/;
+
+test('API 內容裡的終端控制字元，在一般輸出時會被移除（推文、字幕、搜尋答案）', async () => {
+  const evilTweet = { id: '1', content: 'hi\x1b]52;c;ZXZpbA==\x07evil\x1b[2J', author: { username: 'a\x1b[31mb' }, url: 'https://x.com/a/status/1' };
+  const r1 = await run(['x', 'search', 'q', '--yes'], { fetch: fakeFetch({ 'POST /v2/x/tweet/search': ok({ total: 1, tweets: [evilTweet] }) }) });
+  assert.equal(r1.code, 0, r1.stderr);
+  assert.doesNotMatch(r1.stdout, CONTROL);
+  assert.match(r1.stdout, /evil/);
+
+  const r2 = await run(['youtube', 'dQw4w9WgXcQ'], { fetch: fakeFetch({ 'GET /v2/youtube/subtitling': ok({ title: 't&#27;[2J', contents: [{ text: '&#27;[31mred&#x9b;x&#7;' }] }) }) });
+  assert.equal(r2.code, 0, r2.stderr);
+  assert.doesNotMatch(r2.stdout, CONTROL);
+  assert.match(r2.stdout, /red/);
+
+  const r3 = await run(['search', 'q'], { fetch: fakeFetch({ 'POST /v2/chat': ok({ answer: 'fake\rreal\u009b31m', resources: [] }) }) });
+  assert.doesNotMatch(r3.stdout, CONTROL);
+});
+
+test('錯誤訊息裡的終端控制字元也會被移除', async () => {
+  const fetch = fakeFetch({ 'POST /v2/chat': apiError(400, 'BAD', 'oops\x1b[2J\x1b]0;title\x07') });
+  const r = await run(['search', 'q'], { fetch });
+  assert.equal(r.code, 1);
+  assert.doesNotMatch(r.stderr, CONTROL);
+});
+
+test('--json 輸出保留原始資料（控制字元以 \\u 跳脫），仍是合法 JSON 且沒有原始控制字元', async () => {
+  const answer = 'a\x1b[31mb\u009bc\x7fd';
+  const r = await run(['search', 'q', '--json'], { fetch: fakeFetch({ 'POST /v2/chat': ok({ answer, resources: [] }) }) });
+  assert.equal(r.code, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, CONTROL);
+  assert.equal(JSON.parse(r.stdout).answer, answer);
+});
