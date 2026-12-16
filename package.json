@@ -1,0 +1,44 @@
+{
+  "name": "@ifangdar/felo-cli-v2",
+  "version": "0.1.0",
+  "description": "只用 Felo Pro 點數（/v2 API）的命令列工具：搜尋、網頁擷取、YouTube 字幕、心智圖、X 搜尋、PPT。不會碰平台餘額（/api/v1）。",
+  "type": "module",
+  "bin": {
+    "felo-v2": "bin/felo-v2.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "felo",
+    "felo-pro",
+    "cli",
+    "search",
+    "ppt",
+    "x",
+    "youtube",
+    "mindmap"
+  ],
+  "author": "tboydar",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tboydar/felo-cli-v2.git"
+  },
+  "homepage": "https://github.com/tboydar/felo-cli-v2#readme",
+  "bugs": {
+    "url": "https://github.com/tboydar/felo-cli-v2/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
