@@ -2,6 +2,10 @@
 
 只用 **Felo Pro 訂閱點數** 的命令列工具。它只呼叫 Felo 的 `/v2` API，**不會**呼叫扣平台餘額（platform balance）的 `/api/v1/*`、`/v1/beta/*`。
 
+[![CI](https://github.com/tboydar/felo-cli-v2/actions/workflows/ci.yml/badge.svg)](https://github.com/tboydar/felo-cli-v2/actions/workflows/ci.yml)
+[![Node.js >= 18.17](https://img.shields.io/badge/node-%3E%3D18.17-339933?logo=node.js&logoColor=white)](#安裝)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 - 指令：`felo-v2`
 - 不依賴任何第三方套件，Node.js 18.17 以上
 - 會扣點的操作，執行前一定先說明並詢問
@@ -23,6 +27,8 @@ felo-v2 doctor   # 檢查金鑰（不扣點）
 3. 在 `~/.env` 加一行 `FELO_API_KEY=<金鑰>`
 
 `felo-v2 doctor` 會顯示目前用的是哪一個來源、遮罩後的金鑰，以及金鑰是否有效。
+
+> **金鑰安全**：這個工具只讀 `FELO_API_KEY`（不讀 `FELO_KEY` 或其他名稱）。**不要把金鑰貼進 GitHub issue、PR、聊天室、截圖或任何 commit**；若不慎外洩，請立刻到 [Felo API Keys](https://openapi.felo.ai/console/api-keys) 撤銷並重新產生。也盡量避免把金鑰放在 `--api-key`（可能留在 shell 歷史或行程列表），優先使用環境變數或權限受限的 `~/.env`。回報安全性問題請見 [SECURITY.md](SECURITY.md)。
 
 ## 指令與扣點規則
 
@@ -108,10 +114,18 @@ felo-v2 ppt export <ppt_business_id> --yes
 
 ## 開發
 
+需要 Node.js 18.17 以上（CI 以 Node.js 18、20、22 測試）。
+
 ```bash
-npm test
+npm ci --ignore-scripts   # 沒有第三方相依；仍用 package-lock.json 確認可重現
+npm test                  # node --test test/*.test.js
+npm pack --dry-run        # 檢查會放進 npm tarball 的檔案（不會發佈）
 ```
+
+- 在 Windows 上，POSIX 專屬的測試（`0700` 權限位元、建立 symlink）會依情況自動 skip；Ubuntu CI 會完整執行。
+- CI 設定在 `.github/workflows/ci.yml`：push 到 `main` 與 pull request 都會在 Ubuntu 上跑 Node.js 18／20／22 的 `npm ci`、`npm test`、`npm pack --dry-run`。
+- 版本變更記錄見 [CHANGELOG.md](CHANGELOG.md)。目前 `package.json` 的版本與 npm 上已發佈的 `0.1.0` 相同；公開發佈新版本需維護者登入 npm 後執行 `npm publish --access public`。
 
 ## 授權
 
-MIT
+MIT（見 [LICENSE](LICENSE)）

@@ -36,7 +36,16 @@ test('createClient 不接受自訂 baseUrl，一律送到 openapi.felo.ai', asyn
 });
 
 test('請求逾時轉成 TIMEOUT 錯誤，不重試，並提醒可能已受理', async () => {
-  const fetch = fakeFetch({ 'POST /v2/ppts': (call) => new Promise((_, reject) => call.init.signal.addEventListener('abort', () => reject(call.init.signal.reason))) });
+  const fetch = fakeFetch({
+    'POST /v2/ppts': (call) => new Promise((_, reject) => {
+      // AbortSignal.timeout 的計時器是 unref 的；測試內的假 fetch 沒有 socket，需自行保持事件迴圈存活
+      const keepAlive = setInterval(() => {}, 1000);
+      call.init.signal.addEventListener('abort', () => {
+        clearInterval(keepAlive);
+        reject(call.init.signal.reason);
+      }, { once: true });
+    }),
+  });
   const client = createClient({ apiKey: 'k', fetchImpl: fetch, timeoutMs: 30, sleep: async () => {} });
   await assert.rejects(client.request('POST', '/v2/ppts', { body: {} }), (e) => e.code === 'TIMEOUT' && /可能已/.test(e.hint));
   assert.equal(fetch.calls.length, 1);
@@ -323,7 +332,7 @@ test('等待 gate 也受 maxWaitMs 限制，逾時後釋放名額', async (t) =>
   assert.deepEqual(await slotsIn(dir), []);
 });
 
-test('佇列資料夾以 0700 權限建立', async (t) => {
+test('佇列資料夾以 0700 權限建立', { skip: process.platform === 'win32' && 'Windows 的 NTFS 不支援 POSIX 權限位元（mode 固定為 0666 類）' }, async (t) => {
   const dir = await tmpQueue(t);
   const c = clock();
   const L = createLimiter({ dir, maxConcurrent: 1, minIntervalMs: 0, pid: 1, now: c.now, sleep: c.sleep, isAlive: () => true });
@@ -336,7 +345,15 @@ test('佇列資料夾是符號連結時拒絕使用', async (t) => {
   const base = await mkdtemp(join(tmpdir(), 'felo-v2-test-'));
   t.after(() => rm(base, { recursive: true, force: true }));
   await mkdir(join(base, 'real'));
-  await symlink(join(base, 'real'), join(base, 'queue'));
+  try {
+    await symlink(join(base, 'real'), join(base, 'queue'));
+  } catch (e) {
+    if (process.platform === 'win32' && (e.code === 'EPERM' || e.code === 'EACCES')) {
+      t.skip('Windows 未開啟開發者模式或缺少建立符號連結的權限');
+      return;
+    }
+    throw e;
+  }
   const c = clock();
   const L = createLimiter({ dir: join(base, 'queue'), maxConcurrent: 1, minIntervalMs: 0, pid: 1, now: c.now, sleep: c.sleep, isAlive: () => true });
   await assert.rejects(L.acquire(), (e) => e.code === 'QUEUE_UNSAFE');
