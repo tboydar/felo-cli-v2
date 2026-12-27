@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { resolveApiKey, maskKey } from '../src/config.js';
 
 const noFile = async () => { const e = new Error('ENOENT'); e.code = 'ENOENT'; throw e; };
@@ -15,7 +16,7 @@ test('其次是環境變數 FELO_API_KEY', async () => {
 });
 
 test('最後讀 ~/.env 的 FELO_API_KEY（支援 export 與引號）', async () => {
-  const files = { '/h/.env': 'OTHER=1\n# comment\nexport FELO_API_KEY="fk-from-dotenv"\nX=2\n' };
+  const files = { [join('/h', '.env')]: 'OTHER=1\n# comment\nexport FELO_API_KEY="fk-from-dotenv"\nX=2\n' };
   const readFile = async (p) => { if (p in files) return files[p]; return noFile(); };
   const r = await resolveApiKey({ env: {}, homedir: '/h', readFile });
   assert.deepEqual(r, { key: 'fk-from-dotenv', source: '~/.env' });
